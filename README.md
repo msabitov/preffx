@@ -30,6 +30,41 @@ PreffX is a self-confident JS library for creating reactive DOM. It is inspired 
 -   both sync and async function components support;
 -   distinction between properties and attributes (all properties are prefixed with `$`) - for example, `$value` is a property, and `value` is an attribute.
 
+## Attributes
+
+Write attributes the way the specification spells them. Names are resolved per namespace, so the same prop works for HTML, SVG and MathML:
+
+```tsx
+// HTML: names are case-insensitive
+<input readonly tabindex={1} maxlength={5} />
+
+// SVG: names are case-sensitive
+<svg viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path stroke-width={2} fill-opacity={0.5} />
+</svg>
+```
+
+React-style spellings are also supported as aliases:
+
+| React-style | Resolves to |
+| --- | --- |
+| `className` | `class` |
+| `htmlFor` | `for` |
+| `acceptCharset` | `accept-charset` |
+| `httpEquiv` | `http-equiv` |
+
+Any other camelCase spelling is lowercased in HTML (`readOnly` → `readonly`, `tabIndex` → `tabindex`) and mapped to its dashed form in SVG (`strokeWidth` → `stroke-width`). `data*` and `aria*` are the only families where a hyphen is always inserted: `dataMyFlag` → `data-my-flag`, `ariaHidden` → `aria-hidden`.
+
+If two spellings of the same attribute are passed at once, the canonical one wins:
+
+```tsx
+<div class="a" className="b" />   // class="a"
+<div tabindex={1} tabIndex={2} /> // tabindex="1"
+```
+
+`class` accepts a string, an array of truthy entries, or a record of truthy keys.
+`style` accepts a string or an object; empty values (`''`, `null`, `undefined`, `false`, `NaN`) are skipped.
+
 ## Links
 
 -   [Docs](https://effnd.tech/preffx/)

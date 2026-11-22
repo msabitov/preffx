@@ -181,3 +181,109 @@ describe('server createRoot parity', () => {
         expect(html).toMatch(/p\d+-\d+/);
     });
 });
+
+describe('SSR JSX attribute handling', () => {
+    const render = (vnode: any): string => {
+        const App: PC = () => vnode;
+        return server.renderToString(App as any, {}).serialize()
+            .replace(/<script data-preffx-preload[\s\S]*?<\/script>/, '');
+    };
+
+    test('lowercase and camelCase spellings produce the same markup', () => {
+        const lower = render(h('input', { readonly: true, tabindex: 1, maxlength: 5 }));
+        const camel = render(h('input', { readOnly: true, tabIndex: 1, maxLength: 5 }));
+        expect(lower).toBe(camel);
+        expect(lower).toContain('readonly');
+        expect(lower).toContain('tabindex="1"');
+        expect(lower).toContain('maxlength="5"');
+    });
+
+    test('duplicate spellings of one attribute are collapsed', () => {
+        const html = render(h('div', { tabindex: 1, tabIndex: 2 }));
+        expect(html).toBe('<div tabindex="1"></div>');
+    });
+
+    test('className is an alias of the class attribute', () => {
+        expect(render(h('div', { className: 'a b' }))).toContain('class="a b"');
+    });
+
+    test('class as an array joins truthy entries', () => {
+        const html = render(h('div', { class: ['a', false, 'b', null, 'c'] }));
+        expect(html).toContain('class="a b c"');
+    });
+
+    test('class as an object keeps only truthy keys', () => {
+        const html = render(h('div', { class: { a: true, b: false, c: 1 } }));
+        expect(html).toContain('class="a c"');
+    });
+
+    test('class wins over className when both are set', () => {
+        const html = render(h('div', { class: 'a', className: 'b' }));
+        expect(html).toContain('class="a"');
+        expect(html).not.toContain('class="b"');
+    });
+
+    test('for and htmlFor both set the for attribute', () => {
+        expect(render(h('label', { for: 'name' }))).toContain('for="name"');
+        expect(render(h('label', { htmlFor: 'name' }))).toContain('for="name"');
+    });
+
+    test('acceptCharset and httpEquiv resolve to dashed attribute names', () => {
+        expect(render(h('form', { acceptCharset: 'utf-8' }))).toContain('accept-charset="utf-8"');
+        expect(render(h('meta', { httpEquiv: 'refresh' }))).toContain('http-equiv="refresh"');
+    });
+
+    test('dashed spellings of accept-charset and http-equiv work as well', () => {
+        expect(render(h('form', { 'accept-charset': 'utf-8' }))).toContain('accept-charset="utf-8"');
+        expect(render(h('meta', { 'http-equiv': 'refresh' }))).toContain('http-equiv="refresh"');
+    });
+
+    test('SVG attributes keep their case and dashed presentation names', () => {
+        const html = render(h('svg', {
+            viewBox: '0 0 10 10',
+            preserveAspectRatio: 'none',
+            'stroke-width': 2,
+            'fill-opacity': 0.5
+        }));
+        expect(html).toContain('viewBox="0 0 10 10"');
+        expect(html).toContain('preserveAspectRatio="none"');
+        expect(html).toContain('stroke-width="2"');
+        expect(html).toContain('fill-opacity="0.5"');
+        expect(html).not.toContain('view-box');
+    });
+
+    test('SVG XLink attributes get the xlink: prefix', () => {
+        const html = render(h('svg', {
+            children: [h('use', { xlinkHref: '#icon', xlinkTitle: 'Icon' })]
+        }));
+        expect(html).toContain('xlink:href="#icon"');
+        expect(html).toContain('xlink:title="Icon"');
+        expect(html).not.toContain('xlinkHref');
+    });
+
+    test('SVG className is an alias of the class attribute', () => {
+        expect(render(h('svg', { className: 'icon' }))).toContain('class="icon"');
+    });
+
+    test('data and aria camelCase names still become dashed', () => {
+        const html = render(h('div', { dataMyFlag: '1', ariaHidden: true }));
+        expect(html).toContain('data-my-flag="1"');
+        expect(html).toContain('aria-hidden');
+    });
+
+    test('style object is stringified with kebab-case and empty values skipped', () => {
+        const html = render(h('div', { style: { display: '', opacity: NaN, marginTop: 0 } }));
+        expect(html).toContain('margin-top:0;');
+        expect(html).not.toContain('display');
+        expect(html).not.toContain('opacity');
+    });
+
+    test('style as a string passes through unchanged', () => {
+        const style = 'color:green';
+        expect(render(h('div', { style }))).toContain(`style="${style}"`);
+    });
+
+    test('empty class and style produce no attributes', () => {
+        expect(render(h('div', { class: '', style: {} }))).toBe('<div></div>');
+    });
+});

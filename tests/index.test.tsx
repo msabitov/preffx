@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { h, Fragment, createRoot, PC, APC } from '../src/index';
+import { createRoot as serverCreateRoot } from '../src/server';
 
 function tick(ms: number = 0): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -1840,7 +1841,7 @@ describe('Attribute handling for JSX nodes', () => {
         const root = createRoot();
         root.mount(C, { node: rootElement });
         await tick();
-        expect((rootElement.firstElementChild as HTMLElement).getAttribute('class')).toBe(' enabled active');
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('class')).toBe('enabled active');
         root.destroy();
     });
 
@@ -1912,6 +1913,451 @@ describe('Attribute handling for JSX nodes', () => {
         await tick();
         expect((rootElement.firstElementChild as HTMLElement).title).toBe('hello');
         root.destroy();
+    });
+
+    const attrPairs: [string, string][] = [
+        ['readonly', 'readOnly'],
+        ['tabindex', 'tabIndex'],
+        ['maxlength', 'maxLength'],
+        ['autoplay', 'autoPlay'],
+        ['colspan', 'colSpan'],
+        ['srcset', 'srcSet'],
+        ['novalidate', 'noValidate'],
+        ['contenteditable', 'contentEditable'],
+        ['crossorigin', 'crossOrigin'],
+        ['datetime', 'dateTime'],
+        ['allowfullscreen', 'allowFullScreen'],
+        ['cellpadding', 'cellPadding'],
+        ['charset', 'charSet'],
+        ['autocomplete', 'autoComplete'],
+        ['enctype', 'encType'],
+        ['formaction', 'formAction'],
+        ['maxlength', 'maxLength'],
+        ['minlength', 'minLength'],
+        ['rowspan', 'rowSpan'],
+        ['usemap', 'useMap'],
+        ['accesskey', 'accessKey'],
+        ['spellcheck', 'spellCheck'],
+        ['inputmode', 'inputMode'],
+        ['enterkeyhint', 'enterKeyHint'],
+        ['autocapitalize', 'autoCapitalize'],
+        ['itemprop', 'itemProp'],
+        ['itemscope', 'itemScope'],
+        ['itemtype', 'itemType'],
+        ['itemid', 'itemID'],
+        ['itemref', 'itemRef'],
+        ['radiogroup', 'radioGroup'],
+        ['contextmenu', 'contextMenu'],
+        ['fetchpriority', 'fetchPriority'],
+        ['playsinline', 'playsInline'],
+        ['referrerpolicy', 'referrerPolicy'],
+        ['imagesrcset', 'imageSrcSet'],
+        ['controlslist', 'controlsList'],
+        ['mediagroup', 'mediaGroup'],
+        ['srcdoc', 'srcDoc'],
+        ['srclang', 'srcLang'],
+        ['frameborder', 'frameBorder'],
+        ['marginheight', 'marginHeight'],
+        ['marginwidth', 'marginWidth'],
+        ['allowtransparency', 'allowTransparency'],
+        ['classid', 'classID'],
+        ['keyparams', 'keyParams'],
+        ['keytype', 'keyType'],
+    ];
+
+    test('lowercase and camelCase forms produce the same attribute', async () => {
+        for (const [lower, camel] of attrPairs) {
+            const value = 'value';
+            const Lower: PC = () => h('div', { [lower]: value, children: [] });
+            const root = createRoot();
+
+            root.mount(Lower, { node: rootElement });
+            await tick();
+            const lowerEl = rootElement.firstElementChild as HTMLElement;
+            const lowerValue = lowerEl.getAttribute(lower);
+            const lowerHas = lowerEl.hasAttribute(lower);
+            root.destroy();
+
+            const Camel: PC = () => h('div', { [camel]: value, children: [] });
+            root.mount(Camel, { node: rootElement });
+            await tick();
+            const camelEl = rootElement.firstElementChild as HTMLElement;
+            const camelValue = camelEl.getAttribute(lower);
+            const camelHas = camelEl.hasAttribute(lower);
+            root.destroy();
+
+            expect({ attr: lower, has: lowerHas, value: lowerValue })
+                .toEqual({ attr: lower, has: true, value });
+            expect({ attr: camel, has: camelHas, value: camelValue })
+                .toEqual({ attr: camel, has: true, value });
+        }
+    });
+
+    test('duplicate spellings of one attribute are collapsed', async () => {
+        const Component: PC = () => h('div', { tabindex: 1, tabIndex: 2, children: [] });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        expect(el.getAttribute('tabindex')).toBe('1');
+        expect(el.attributes.length).toBe(1);
+        root.destroy();
+    });
+
+    test('camelCase attribute is not turned into a dashed name', async () => {
+        const C: PC = () => h('div', { readOnly: true, tabIndex: 0, children: [] });
+        const root = createRoot();
+        root.mount(C, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        expect(el.hasAttribute('readonly')).toBe(true);
+        expect(el.hasAttribute('tabindex')).toBe(true);
+        expect(el.hasAttribute('read-only')).toBe(false);
+        expect(el.hasAttribute('tab-index')).toBe(false);
+        root.destroy();
+    });
+
+    test('className is an alias of the class attribute', async () => {
+        const C: PC = () => h('div', { className: 'box', children: [] });
+        const root = createRoot();
+        root.mount(C, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        expect(el.getAttribute('class')).toBe('box');
+        expect(el.hasAttribute('class-name')).toBe(false);
+        root.destroy();
+    });
+
+    test('className accepts an array and an object', async () => {
+        const ArrayC: PC = () => h('div', { className: ['a', '', 'b'], children: [] });
+        const root = createRoot();
+        root.mount(ArrayC, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('class')).toBe('a b');
+        root.destroy();
+
+        const ObjectC: PC = () => h('div', {
+            className: { enabled: true, disabled: false, active: 'yes' },
+            children: [],
+        });
+        root.mount(ObjectC, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('class')).toBe('enabled active');
+        root.destroy();
+    });
+
+    test('className as a signal updates the class attribute', async () => {
+        const C: PC = (_, { signal }) => {
+            const cls = signal('first');
+            return h('div', {
+                className: cls,
+                children: [h('button', {
+                    id: 'swap-class',
+                    onClick: () => { cls.value = 'second'; },
+                    children: ['swap'],
+                })],
+            });
+        };
+        const root = createRoot();
+        root.mount(C, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        expect(el.getAttribute('class')).toBe('first');
+        (rootElement.querySelector('#swap-class') as HTMLButtonElement).click();
+        await tick();
+        expect(el.getAttribute('class')).toBe('second');
+        root.destroy();
+    });
+
+    test('class wins over className when both are set', async () => {
+        const warn = console.warn;
+        const warnings: any[] = [];
+        console.warn = (...args: any[]) => { warnings.push(args); };
+        try {
+            const Component: PC = () => h('div', { class: 'from-class', className: 'from-classname', children: [] });
+            const root = createRoot();
+            root.mount(Component, { node: rootElement });
+            await tick();
+            expect((rootElement.firstElementChild as HTMLElement).getAttribute('class')).toBe('from-class');
+            expect(warnings.length).toBe(1);
+            root.destroy();
+        } finally {
+            console.warn = warn;
+        }
+    });
+
+    test('for and htmlFor both set the for attribute', async () => {
+        const ForC: PC = () => h('label', { for: 'name', children: [] });
+        const root = createRoot();
+        root.mount(ForC, { node: rootElement });
+        await tick();
+        const forEl = rootElement.firstElementChild as HTMLElement;
+        expect(forEl.getAttribute('for')).toBe('name');
+        expect(forEl.hasAttribute('html-for')).toBe(false);
+        root.destroy();
+
+        const HtmlForC: PC = () => h('label', { htmlFor: 'name', children: [] });
+        const root2 = createRoot();
+        root2.mount(HtmlForC, { node: rootElement });
+        await tick();
+        const htmlForEl = rootElement.firstElementChild as HTMLElement;
+        expect(htmlForEl.getAttribute('for')).toBe('name');
+        expect(htmlForEl.hasAttribute('html-for')).toBe(false);
+        root2.destroy();
+    });
+
+    test('$htmlFor sets the DOM property without mangling the attribute name', async () => {
+        const C: PC = () => h('label', { $htmlFor: 'name', children: [] });
+        const root = createRoot();
+        root.mount(C, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLLabelElement;
+        expect(el.htmlFor).toBe('name');
+        expect(el.getAttribute('for')).toBe('name');
+        expect(el.hasAttribute('html-for')).toBe(false);
+        expect(el.hasAttribute('$htmlFor')).toBe(false);
+        root.destroy();
+    });
+
+    test('acceptCharset and httpEquiv resolve to dashed attribute names', async () => {
+        const Component: PC = () => h('form', { acceptCharset: 'utf-8', children: [] });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('accept-charset')).toBe('utf-8');
+        root.destroy();
+
+        const AnotherComponent: PC = () => h('meta', { httpEquiv: 'refresh', children: [] });
+        root.mount(AnotherComponent, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('http-equiv')).toBe('refresh');
+        root.destroy();
+    });
+
+    test('dashed spellings of accept-charset and http-equiv work as well', async () => {
+        const Component: PC = () => h('form', { 'accept-charset': 'utf-8', children: [] });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('accept-charset')).toBe('utf-8');
+        root.destroy();
+
+        const AnotherComponent: PC = () => h('meta', { 'http-equiv': 'refresh', children: [] });
+        root.mount(AnotherComponent, { node: rootElement });
+        await tick();
+        expect((rootElement.firstElementChild as HTMLElement).getAttribute('http-equiv')).toBe('refresh');
+        root.destroy();
+    });
+
+    test('onDblClick listens to dblclick', async () => {
+        let called = 0;
+        const Component: PC = () => h('button', {
+            id: 'dbl',
+            onDblClick: () => { called++; },
+            children: ['x'],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const btn = rootElement.querySelector('#dbl') as HTMLButtonElement;
+        btn.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        expect(called).toBe(1);
+        root.destroy();
+    });
+
+    test('onDragLeave listens to dragleave', async () => {
+        let called = 0;
+        const Component: PC = () => h('div', {
+            id: 'drag-leave',
+            onDragLeave: () => { called++; },
+            children: [],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const el = rootElement.querySelector('#drag-leave') as HTMLElement;
+        el.dispatchEvent(new Event('dragleave', { bubbles: true }));
+        expect(called).toBe(1);
+        root.destroy();
+    });
+
+    test('SVG attributes keep their case and dashed presentation names', async () => {
+        const Component: PC = () => h('svg', {
+            viewBox: '0 0 10 10',
+            preserveAspectRatio: 'xMidYMid meet',
+            gradientTransform: 'rotate(45)',
+            refX: 5,
+            textLength: 10,
+            children: [h('path', {
+                strokeWidth: 2,
+                fillOpacity: 0.5,
+                textAnchor: 'middle',
+                children: [],
+            })],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const svg = rootElement.firstElementChild as SVGElement;
+        expect(svg.getAttribute('viewBox')).toBe('0 0 10 10');
+        expect(svg.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
+        expect(svg.getAttribute('gradientTransform')).toBe('rotate(45)');
+        expect(svg.getAttribute('refX')).toBe('5');
+        expect(svg.getAttribute('textLength')).toBe('10');
+        expect(svg.hasAttribute('view-box')).toBe(false);
+
+        const path = svg.firstElementChild as SVGElement;
+        expect(path.getAttribute('stroke-width')).toBe('2');
+        expect(path.getAttribute('fill-opacity')).toBe('0.5');
+        expect(path.getAttribute('text-anchor')).toBe('middle');
+        expect(path.hasAttribute('strokeWidth')).toBe(false);
+        root.destroy();
+    });
+
+    test('dashed SVG attribute spellings work as well', async () => {
+        const Component: PC = () => h('svg', {
+            children: [h('path', {
+                'stroke-width': 3,
+                'fill-opacity': 0.25,
+                'text-anchor': 'end',
+                children: [],
+            })],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const path = (rootElement.firstElementChild as SVGElement).firstElementChild as SVGElement;
+        expect(path.getAttribute('stroke-width')).toBe('3');
+        expect(path.getAttribute('fill-opacity')).toBe('0.25');
+        expect(path.getAttribute('text-anchor')).toBe('end');
+        root.destroy();
+    });
+
+    test('SVG XLink attributes get the xlink: prefix', async () => {
+        const Component: PC = () => h('svg', {
+            children: [h('use', {
+                xlinkHref: '#icon',
+                xlinkTitle: 'Icon',
+                children: [],
+            })],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const use = (rootElement.firstElementChild as SVGElement).firstElementChild as SVGElement;
+        expect(use.getAttribute('xlink:href')).toBe('#icon');
+        expect(use.getAttribute('xlink:title')).toBe('Icon');
+        expect(use.hasAttribute('xlinkHref')).toBe(false);
+        root.destroy();
+    });
+
+    test('SVG className is an alias of the class attribute', async () => {
+        const Component: PC = () => h('svg', { className: 'icon', children: [] });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const svg = rootElement.firstElementChild as SVGElement;
+        expect(svg.getAttribute('class')).toBe('icon');
+        expect(svg.hasAttribute('class-name')).toBe(false);
+        root.destroy();
+    });
+
+    test('data and aria camelCase names still become dashed', async () => {
+        const Component: PC = () => h('div', {
+            dataMyFlag: '1',
+            ariaLabel: 'Box',
+            children: [],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        expect(el.getAttribute('data-my-flag')).toBe('1');
+        expect(el.getAttribute('aria-label')).toBe('Box');
+        root.destroy();
+    });
+
+    test('data and aria families require a name boundary', async () => {
+        const Component: PC = () => h('div', {
+            dataset: 'x',
+            arias: 'y',
+            children: [],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const el = rootElement.firstElementChild as HTMLElement;
+        // unrelated names must not be treated as custom data/aria attributes
+        expect(el.getAttribute('dataset')).toBe('x');
+        expect(el.getAttribute('arias')).toBe('y');
+        expect(el.hasAttribute('data-set')).toBe(false);
+        expect(el.hasAttribute('aria-s')).toBe(false);
+        root.destroy();
+    });
+
+    test('style skips empty and NaN values on the client', async () => {
+        const Component: PC = () => h('div', {
+            style: { display: '', margin: NaN, width: 0, color: 'red' },
+            children: [],
+        });
+        const root = createRoot();
+        root.mount(Component, { node: rootElement });
+        await tick();
+        const style = (rootElement.firstElementChild as HTMLElement).getAttribute('style') || '';
+        expect(style).toContain('width:0;');
+        expect(style).toContain('color:red;');
+        expect(style).not.toContain('display');
+        expect(style).not.toContain('margin');
+        root.destroy();
+    });
+
+    describe('CSR/SSR parity', () => {
+        const server = serverCreateRoot();
+
+        // SSR markup is normalized through the browser parser, exactly like
+        // hydration does: `<div aria-hidden>` and `<div aria-hidden="">` are the
+        // same DOM, so only real differences must fail.
+        const ssrAttrs = (vnode: any): string => {
+            const App: PC = () => vnode;
+            const html = server.renderToString(App as any, {}).serialize()
+                .replace(/<script data-preffx-preload[\s\S]*?<\/script>/, '');
+            const holder = globalThis.document.createElement('div');
+            holder.innerHTML = html;
+            return (holder.firstElementChild as HTMLElement).outerHTML;
+        };
+
+        const csrAttrs = async (vnode: any): Promise<string> => {
+            const App: PC = () => vnode;
+            const root = createRoot();
+            root.mount(App, { node: rootElement });
+            await tick();
+            const html = (rootElement.firstElementChild as HTMLElement).outerHTML;
+            root.destroy();
+            return html;
+        };
+
+        const cases: [string, () => any][] = [
+            ['lowercase spellings', () => h('input', { readonly: true, tabindex: 1, maxlength: 5 })],
+            ['camelCase spellings', () => h('input', { readOnly: true, tabIndex: 1, maxLength: 5 })],
+            ['className alias', () => h('div', { className: 'a b' })],
+            ['class array', () => h('div', { class: ['a', false, 'b'] })],
+            ['class object', () => h('div', { class: { a: true, b: false } })],
+            ['class over className', () => h('div', { class: 'a', className: 'b' })],
+            ['for alias', () => h('label', { htmlFor: 'name' })],
+            ['dashed aliases', () => h('form', { acceptCharset: 'utf-8' })],
+            ['data and aria', () => h('div', { dataMyFlag: '1', ariaHidden: true })],
+            ['style with empty values', () => h('div', { style: { display: '', margin: 0 } })],
+            ['svg case-sensitive names', () => h('svg', { viewBox: '0 0 1 1', 'stroke-width': 2 })],
+            ['svg className', () => h('svg', { className: 'icon' })],
+            ['duplicate spellings', () => h('div', { tabindex: 1, tabIndex: 2 })],
+        ];
+
+        for (const [name, make] of cases) {
+            test(`CSR and SSR agree: ${name}`, async () => {
+                const vnode = make();
+                expect(await csrAttrs(vnode)).toBe(ssrAttrs(vnode));
+            });
+        }
     });
 });
 

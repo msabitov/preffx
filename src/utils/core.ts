@@ -23,6 +23,9 @@ export const isSignal = (val: any) => val instanceof Signal;
 export const isPromise = (fn: any) => fn && fn.then && typeof fn.then === 'function' && fn.catch && typeof fn.catch === 'function';
 export const resolveValue = (arg: any): any => isSignal(arg) ? arg.value : arg;
 export const kebabCase = (str: string): string => str.replace(/[A-Z]/g, (v) => '-' + v.toLowerCase());
+export const isEmptyValue = (arg: any): boolean =>
+    arg === '' || (typeof arg === 'number' && Number.isNaN(arg)) ||
+    (typeof arg !== 'string' && typeof arg !== 'number' && !arg);
 export const escapeHtml = (s: string): string => s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

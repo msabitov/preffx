@@ -1,7 +1,9 @@
 // common types
 import type { Resources, RootScope } from '../types';
 // common deps
-import { kebabCase, escapeHtml, resolveDeepRawValue, PREFFX_PRELOAD_ATTR } from '../utils/core';
+import { escapeHtml, resolveDeepRawValue, PREFFX_PRELOAD_ATTR } from '../utils/core';
+import { resolveNs } from '../utils/namespaces';
+import { resolveAttrKeys, serializeClass, serializeStyle } from '../utils/attributes';
 import { isVNode, materialize} from '../vnode';
 // server deps
 import type { SSRNode, SuspenseNode } from './node';
@@ -9,18 +11,6 @@ import type { SSRNode, SuspenseNode } from './node';
 export const NODE = 'node';
 export const SUSPENSE = 'suspense';
 export const TEXT_SEPARATOR = '<!--|-->';
-
-/** Serialize a style object/string into CSS text. */
-export const serializeStyle = (val: any): string => {
-    if (typeof val === 'string') return val;
-    if (val && typeof val === 'object') {
-        return Object.entries(val).reduce((acc, [k, v]) => {
-            const key = kebabCase(k);
-            return acc + (v != null && v !== false ? `${key}:${'' + v};` : '');
-        }, '');
-    }
-    return '';
-};
 
 /** A single walkable node output target */
 export type WalkFrame =
@@ -70,24 +60,24 @@ export const escapeAttr = (s: string): string => escapeHtml(String(s))
 /**
  * Render a single SSR-node attribute into markup
  */
-export const renderProp = (key: string, value: any): string => {
-    // SSR never emits event listeners, node properties, children
-    if (key === 'children' || key.startsWith('on') || key.startsWith('$')) return '';
-    if (key === 'class') {
-        if (value === undefined || value === null || value === false) return '';
-        return ` class="${escapeAttr(String(value))}"`;
+export const renderAttr = (attr: string, value: any): string => {
+    switch (true) {
+        case attr === 'class': {
+            if (value === undefined || value === null || value === false) return '';
+            const str = serializeClass(value);
+            // an empty class must not be emitted: the client removes the attribute
+            return !str ? '' : ` class="${escapeAttr(str)}"`;
+        }
+        case attr === 'style': {
+            const str = serializeStyle(value);
+            return !str ? '' : ` style="${escapeAttr(str)}"`;
+        }
+        case  typeof value === 'boolean': {
+            return value ? ` ${attr}` : '';
+        }
+        case value === undefined || value === null: return '';
+        default: return ` ${attr}="${escapeAttr(String(value))}"`;
     }
-    if (key === 'style') {
-        const str = serializeStyle(value);
-        if (!str) return '';
-        return ` style="${escapeAttr(str)}"`;
-    }
-    if (typeof value === 'boolean') {
-        return value ? ` ${key}` : '';
-    }
-    if (value === undefined || value === null) return '';
-    const attr = kebabCase(key);
-    return ` ${attr}="${escapeAttr(String(value))}"`;
 };
 
 /**
@@ -98,9 +88,9 @@ export const renderOpenTag = (node: SSRNode): string => {
     let attrs = '';
     if (props && typeof props === 'object') {
         const resolvedProps = resolveDeepRawValue(props);
-        for (const key of Object.keys(resolvedProps)) {
-            attrs += renderProp(key, resolvedProps[key]);
-        }
+        const ns = resolveNs(type, resolvedProps.$ns);
+        // one attribute per resolved name
+        resolveAttrKeys(resolvedProps, ns).forEach((attr, key) => attrs += renderAttr(attr, resolvedProps[key]));
     }
     return `<${type}${attrs}>`;
 };

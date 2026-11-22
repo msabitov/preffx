@@ -5,6 +5,27 @@ All notable changes to [PreffX](https://github.com/msabitov/preffx) are document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.1] - 2026-11-22
+
+### Added
+
+- `className`, `htmlFor`, `acceptCharset` and `httpEquiv` are accepted as aliases of `class`, `for`, `accept-charset` and `http-equiv`
+- `for` is now available on `label` and `output` alongside `htmlFor`
+- SVG attributes are typed with their specification spelling, including dashed presentation attributes (`stroke-width`, `fill-opacity`, …) and namespaced ones in camelCase (`xlinkHref`, `xmlLang`, `xmlnsXlink`, …)
+
+### Fixed
+
+- camelCase attributes no longer produce broken DOM attributes: `readOnly` -> `readonly` (was `read-only`), `tabIndex` -> `tabindex` (was `tab-index`) and so on
+- SVG attribute names keep their case
+- `class` and `style` are serialized identically on the client and on the server, removing a hydration mismatch source
+- an empty `class` no longer produces `class=""` in server markup
+- `kebabCase` is now applied only to `data*` and `aria*` names, the only families where a hyphen is mandatory
+- passing two forms of the same attribute (`class` and `className`, `tabindex` and `tabIndex`) no longer emits the attribute twice — the canonical form wins
+
+### Changed
+
+- the server renderer is now namespace-aware
+
 ## [0.10.0] - 2026-11-15
 
 ### Added
@@ -263,7 +284,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.10.0]: https://github.com/msabitov/preffx
+[0.10.1]: https://github.com/msabitov/preffx
+[0.10.0]: https://github.com/msabitov/preffx/commit/94d602acc8e86194c7ddd65733ca4a1643adad4a
 [0.9.3]: https://github.com/msabitov/preffx/commit/ff94e9a924578cd00275633ef504e14c28e6cdfa
 [0.9.2]: https://github.com/msabitov/preffx/commit/ce2889a5c19dfd4abe47c65c19c1b52725d7fd88
 [0.9.1]: https://github.com/msabitov/preffx/commit/1eca6a6a8e784005d66a289e0fb63850c1fb9d2f

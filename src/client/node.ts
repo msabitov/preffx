@@ -4,124 +4,22 @@ import type { HydrateCursor, RootScope } from '../types';
 import { createModel, effect, Signal } from '../state';
 import {
     mount, destroy, onMountCallback, onDestroyCallback,
-    isSignal, resolveValue, kebabCase, TPreffXItem
+    isSignal, resolveValue, isEmptyValue, TPreffXItem
 } from '../utils/core';
+import { NS, resolveNs, type AttrNs } from '../utils/namespaces';
+import {
+    resolveAttrKeys, resolveEventName, serializeClass, serializeStyle
+} from '../utils/attributes';
 // client deps
 import { childrenEffects } from './children';
 import { createNode } from './utils';
 import { createCursor, hydrateNode } from './hydration';
 
-const HTML = 'html';
-const SVG = 'svg';
-const MATHML = 'mathml';
-
-const NS = {
-    [HTML]: 'http://www.w3.org/1999/xhtml',
-    [SVG]: 'http://www.w3.org/2000/svg',
-    [MATHML]: 'http://www.w3.org/1998/Math/MathML'
-} as const;
-
-// mapping between tagname and namespace
-const TAG_NS: Record<string, keyof typeof NS> = {
-    // a - html/svg,
-    // image - html/svg,
-    // style, script - html/svg
-    animate: SVG,
-    animateMotion: SVG,
-    animateTransform: SVG,
-    circle: SVG,
-    clipPath: SVG,
-    defs: SVG,
-    desc: SVG,
-    ellipse: SVG,
-    feBlend: SVG,
-    feColorMatrix: SVG,
-    feComponentTransfer: SVG,
-    feComposite: SVG,
-    feConvolveMatrix: SVG,
-    feDiffuseLighting: SVG,
-    feDisplacementMap: SVG,
-    feDistantLight: SVG,
-    feDropShadow: SVG,
-    feFlood: SVG,
-    feFuncA: SVG,
-    feFuncB: SVG,
-    feFuncG: SVG,
-    feFuncR: SVG,
-    feGaussianBlur: SVG,
-    feImage: SVG,
-    feMerge: SVG,
-    feMergeNode: SVG,
-    feMorphology: SVG,
-    feOffset: SVG,
-    fePointLight: SVG,
-    feSpecularLighting: SVG,
-    feSpotLight: SVG,
-    feTile: SVG,
-    feTurbulence: SVG,
-    filter: SVG,
-    foreignObject: SVG,
-    g: SVG,
-    line: SVG,
-    linearGradient: SVG,
-    marker: SVG,
-    mask: SVG,
-    metadata: SVG,
-    mpath: SVG,
-    path: SVG,
-    pattern: SVG,
-    polygon: SVG,
-    polyline: SVG,
-    radialGradient: SVG,
-    rect: SVG,
-    set: SVG,
-    stop: SVG,
-    svg: SVG,
-    switch: SVG,
-    symbol: SVG,
-    text: SVG,
-    textPath: SVG,
-    title: SVG,
-    tspan: SVG,
-    use: SVG,
-    view: SVG,
-    // mathml
-    math: MATHML,
-    annotation: MATHML,
-    'annotation-xml': MATHML,
-    merror: MATHML,
-    mfrac: MATHML,
-    mi: MATHML,
-    mmultiscripts: MATHML,
-    mn: MATHML,
-    mo: MATHML,
-    mover: MATHML,
-    mpadded: MATHML,
-    mphantom: MATHML,
-    mprescripts: MATHML,
-    mroot: MATHML,
-    mrow: MATHML,
-    ms: MATHML,
-    semantics: MATHML,
-    mspace: MATHML,
-    msqrt: MATHML,
-    mstyle: MATHML,
-    msub: MATHML,
-    msup: MATHML,
-    msubsup: MATHML,
-    mtable: MATHML,
-    mtd: MATHML,
-    mtext: MATHML,
-    mtr: MATHML,
-    munder: MATHML,
-    munderover: MATHML
-};
-
 /**
  * Create an element in the correct namespace (SVG/MathML aware)
  */
-export const createElement = (ns: keyof typeof NS, name: string, options?: object) => {
-    return createNode(NS[ns || TAG_NS[name] || 'html'], name, options);
+export const createElement = (ns: AttrNs | undefined, name: string, options?: object) => {
+    return createNode(NS[resolveNs(name, ns)], name, options);
 };
 
 
@@ -132,11 +30,6 @@ const resolveRef = (ref: Signal | ((node: Node | null) => void), value: Node | n
         else if (isSignal(ref)) ref.value = value;
     }
 };
-const propVal = (prop: string, val: any) => `${kebabCase(prop)}:${'' + val};`
-const isEmptyValue = (arg: any): boolean =>
-    arg === false || arg === null || arg === undefined || arg === '' ||
-    (typeof arg === 'number' && Number.isNaN(arg));
-const stringify = (obj: object): string => Object.entries(obj).reduce((acc, item) => acc + (isEmptyValue(item[1]) ? '' : propVal(item[0], item[1])), '');
 const isDefined = (arg: any) => arg !== null && arg !== undefined;
 
 const createListener = (value: any) => {
@@ -166,35 +59,31 @@ const createListener = (value: any) => {
     };  
 };
 
-const stringifyClassName = (nextValue: any) => {
-    return Array.isArray(nextValue) ?
-        nextValue.filter(Boolean).join(' ') :
-            typeof nextValue === 'object' ? Object.entries(nextValue).reduce((acc, [k, v]) => acc + (v ? ' ' + k : ''), '') :
-            '' + nextValue;
-};
-
-const stringifyStyle = (nextValue: any) => {
-    return (typeof nextValue === 'object' && nextValue)
-        ? stringify(nextValue)
-        : '' + nextValue;
-};
-
 // node reactive model
 const NodeModel = createModel<any, any>(({
-    node, props
+    node, props, ns
 }) => {
     const {
         style,
-        class: className,
+        class: classAttr,
+        className,
         ...restProps
     } = props;
+
+    // `class` wins over the `className` alias
+    if (classAttr !== undefined && className !== undefined) {
+        console.warn('Node class conflict: both "class" and "className" are set, "class" wins');
+    }
+    const classValue = classAttr !== undefined ? classAttr : className;
+    // one attribute per resolved name, canonical spelling wins
+    const attrKeys = resolveAttrKeys(restProps, ns);
 
     const unsubscribeArray: Function[] = [];
     // props effect
     Object.entries(restProps).forEach(([key, val]) => {
         // event listeners
-        if (key.startsWith('on')) {
-            const event = key.slice(2).toLowerCase();
+        if (key.startsWith('on') && key.length > 2) {
+            const event = resolveEventName(key);
             if (isSignal(val)) {
                 effect(() => {
                     const { listener, options } = createListener(val.value);
@@ -223,7 +112,9 @@ const NodeModel = createModel<any, any>(({
             }
         // attributes
         } else {
-            const attr = kebabCase(key);
+            const attr = attrKeys.get(key);
+            // an alias of another prop already won this attribute name
+            if (!attr) return;
             if (isSignal(val)) {
                 effect(() => {
                     const nextValue = val.value;
@@ -244,21 +135,21 @@ const NodeModel = createModel<any, any>(({
             }
         }
     });
-    // className
-    if (isDefined(className)) {
-        if (isSignal(className)) {
+    // class
+    if (isDefined(classValue)) {
+        if (isSignal(classValue)) {
             effect(() => {
-                const nextValue = resolveValue(className);
+                const nextValue = resolveValue(classValue);
                 // unified falsy rule: empty values remove the class attribute
                 if (isEmptyValue(nextValue)) {
                     node.removeAttribute('class');
                     return;
                 }
-                const strValue = stringifyClassName(nextValue);
+                const strValue = serializeClass(nextValue);
                 node.setAttribute('class', strValue);
             });
-        } else if (!isEmptyValue(className)) {
-            const strValue = stringifyClassName(className);
+        } else if (!isEmptyValue(classValue)) {
+            const strValue = serializeClass(classValue);
             node.setAttribute('class', strValue);
         }
     }
@@ -271,11 +162,11 @@ const NodeModel = createModel<any, any>(({
                     node.removeAttribute('style');
                     return;
                 }
-                const strValue = stringifyStyle(nextValue);
+                const strValue = serializeStyle(nextValue);
                 node.setAttribute('style', strValue);
             });
         } else if (!isEmptyValue(style)) {
-            const strValue = stringifyStyle(style);
+            const strValue = serializeStyle(style);
             node.setAttribute('style', strValue);
         }
     }
@@ -289,12 +180,13 @@ const NodeModel = createModel<any, any>(({
 });
 
 const nodeEffects = ({
-    node, props
+    node, props, ns
 }: {
     node: Node;
     props: object;
+    ns: AttrNs;
 }) => {
-    const model = new NodeModel({node, props});
+    const model = new NodeModel({node, props, ns});
     return model[Symbol.dispose];
 };
 
@@ -314,19 +206,20 @@ export const node = ({
         ...clearProps
     } = props;
 
+    const ns = resolveNs(type, $ns);
     // during active hydration reuse the existing server-rendered element
     // instead of constructing a fresh one.
     // A tag/namespace mismatch marks the cursor mismatch flag,
     // so only this parent's remaining children are rebuilt
     const hydratedNode = hydrateNode(cursor, {
-        tag: type, ns: NS[($ns || TAG_NS[type] || 'html') as keyof typeof NS]
+        tag: type, ns: NS[ns]
     });
-    const node = (hydratedNode || createElement($ns, type, props && props.is ? {
+    const node = (hydratedNode || createElement(ns, type, props && props.is ? {
         is: props.is
     } : undefined)) as unknown as (Node & TPreffXItem);
 
     // reactive node
-    const clearNodeEffects = nodeEffects({node, props: clearProps})
+    const clearNodeEffects = nodeEffects({node, props: clearProps, ns})
     // children are constructed AFTER the parent element, and
     // the hydration cursor is local to this element's `childNodes`
     const childCursor = cursor ? createCursor(node) : undefined;

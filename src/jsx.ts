@@ -361,11 +361,10 @@ export namespace JSX {
         onAuxClick?: MouseEventHandler;
         onClick?: MouseEventHandler;
         onContextMenu?: MouseEventHandler;
-        onDoubleClick?: MouseEventHandler;
+        onDblClick?: MouseEventHandler;
         onDrag?: DragEventHandler;
         onDragEnd?: DragEventHandler;
         onDragEnter?: DragEventHandler;
-        onDragExit?: DragEventHandler;
         onDragLeave?: DragEventHandler;
         onDragOver?: DragEventHandler;
         onDragStart?: DragEventHandler;
@@ -421,6 +420,26 @@ export namespace JSX {
     export interface CSSProperties {
         [key: string]: string | number | undefined;
     }
+
+    /**
+     * Value accepted by the `class` and `className` attrs
+     */
+    export type ClassValue =
+        | string
+        | number
+        | boolean
+        | null
+        | undefined
+        | ClassValue[]
+        | Record<string, any>;
+
+    type NonLowercaseAttr = 'className' | 'htmlFor' | 'acceptCharset' | 'httpEquiv';
+
+    type LowercaseAttrs<T> = {
+        [K in keyof T as K extends string
+            ? K extends NonLowercaseAttr ? never : Lowercase<K>
+            : K]?: T[K];
+    };
 
     // All the WAI-ARIA 1.1 role attribute values from https://www.w3.org/TR/wai-aria-1.1/#role_definitions
     type AriaRole =
@@ -495,122 +514,22 @@ export namespace JSX {
         | "treeitem"
         | (string & {});
 
-    interface CommonHTMLAttributes extends HTMLAttributes {
-        // Standard HTML Attributes
-        accept?: string;
-        acceptCharset?: string;
-        action?: string;
-        allowFullScreen?: boolean;
-        allowTransparency?: boolean;
-        alt?: string;
-        as?: string;
-        async?: boolean;
-        autoComplete?: string;
-        autoPlay?: boolean;
-        capture?: boolean | "user" | "environment";
-        cellPadding?: number | string;
-        cellSpacing?: number | string;
-        charSet?: string;
-        challenge?: string;
-        checked?: boolean;
-        cite?: string;
-        classID?: string;
-        cols?: number;
-        colSpan?: number;
-        controls?: boolean;
-        coords?: string;
-        crossOrigin?: CrossOrigin;
-        data?: string;
-        dateTime?: string;
-        default?: boolean;
-        defer?: boolean;
-        disabled?: boolean;
-        download?: any;
-        encType?: string;
-        form?: string;
-        formAction?: string;
-        formEncType?: string;
-        formMethod?: string;
-        formNoValidate?: boolean;
-        formTarget?: string;
-        frameBorder?: number | string;
-        headers?: string;
-        height?: number | string;
-        high?: number;
-        href?: string;
-        hrefLang?: string;
-        htmlFor?: string;
-        httpEquiv?: string;
-        integrity?: string;
-        keyParams?: string;
-        keyType?: string;
-        kind?: string;
-        label?: string;
-        list?: string;
-        loop?: boolean;
-        low?: number;
-        manifest?: string;
-        marginHeight?: number;
-        marginWidth?: number;
-        max?: number | string;
-        maxLength?: number;
-        media?: string;
-        mediaGroup?: string;
-        method?: string;
-        min?: number | string;
-        minLength?: number;
-        multiple?: boolean;
-        muted?: boolean;
-        name?: string;
-        noValidate?: boolean;
-        open?: boolean;
-        optimum?: number;
-        pattern?: string;
-        placeholder?: string;
-        playsInline?: boolean;
-        poster?: string;
-        preload?: string;
-        readOnly?: boolean;
-        required?: boolean;
-        reversed?: boolean;
-        rows?: number;
-        rowSpan?: number;
-        sandbox?: string;
-        scope?: string;
-        scoped?: boolean;
-        scrolling?: string;
-        seamless?: boolean;
-        selected?: boolean;
-        shape?: string;
-        size?: number;
-        sizes?: string;
-        span?: number;
-        src?: string;
-        srcDoc?: string;
-        srcLang?: string;
-        srcSet?: string;
-        start?: number;
-        step?: number | string;
-        summary?: string;
-        target?: string;
-        type?: string;
-        useMap?: string;
-        value?: string | readonly string[] | number;
-        width?: number | string;
-        wmode?: string;
-        wrap?: string;
-    }
-    interface HTMLAttributes extends AriaAttributes, EventHandlers {
+    interface HTMLAttributesBase extends AriaAttributes, EventHandlers {
         // Standard HTML Attributes
         accessKey?: string;
         autoCapitalize?: "off" | "none" | "on" | "sentences" | "words" | "characters" | undefined | (string & {});
         autoFocus?: boolean;
-        class?: string;
+        class?: ClassValue;
+        /**
+         * React-style alias of the `class` attribute
+         */
+        className?: ClassValue;
         contentEditable?: Booleanish | "inherit";
         contextMenu?: string;
         dir?: string;
         draggable?: Booleanish;
         enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
+        for?: string;
         hidden?: boolean;
         id?: string;
         lang?: string;
@@ -666,6 +585,16 @@ export namespace JSX {
          * @see https://html.spec.whatwg.org/multipage/custom-elements.html#attr-is
          */
         is?: string;
+    }
+
+    /**
+     * Accepts both spellings of every attribute:
+     * `readOnly` and `readonly`, `tabIndex` and `tabindex`, and so on
+     */
+    interface HTMLAttributes extends HTMLAttributesBase, LowercaseAttrs<HTMLAttributesBase> {
+        // Dashed attribute names, spelled as in the specification
+        "accept-charset"?: string;
+        "http-equiv"?: string;
     }
 
     type HTMLAttributeReferrerPolicy =
@@ -895,6 +824,10 @@ export namespace JSX {
 
     interface LabelHTMLAttributes extends HTMLAttributes {
         form?: string;
+        for?: string;
+        /**
+         * React-style alias of the `for` attribute
+         */
         htmlFor?: string;
     }
 
@@ -992,6 +925,10 @@ export namespace JSX {
 
     interface OutputHTMLAttributes extends HTMLAttributes {
         form?: string;
+        for?: string;
+        /**
+         * React-style alias of the `for` attribute
+         */
         htmlFor?: string;
         name?: string;
     }
@@ -1121,7 +1058,11 @@ export namespace JSX {
 
     // this list contains SVG attributes
     interface SVGAttributes extends AriaAttributes, EventHandlers {
-        class?: string;
+        class?: ClassValue;
+        /**
+         * React-style alias of the `class` attribute
+         */
+        className?: ClassValue;
         color?: string;
         height?: number | string;
         id?: string;
@@ -1138,8 +1079,59 @@ export namespace JSX {
 
         // Other HTML properties supported by SVG elements in browsers
         role?: AriaRole;
-        tabIndex?: number;
-        crossOrigin?: CrossOrigin;
+        tabindex?: number;
+        crossorigin?: CrossOrigin;
+
+        // Dashed presentation attributes, spelled as in the specification
+        "alignment-baseline"?: number | string;
+        "baseline-shift"?: number | string;
+        "clip-path"?: string;
+        "clip-rule"?: number | string;
+        "color-interpolation"?: number | string;
+        "color-interpolation-filters"?: "auto" | "sRGB" | "linearRGB" | "inherit";
+        "color-profile"?: number | string;
+        "color-rendering"?: number | string;
+        "dominant-baseline"?: number | string;
+        "enable-background"?: number | string;
+        "fill-opacity"?: number | string;
+        "fill-rule"?: "nonzero" | "evenodd" | "inherit";
+        "flood-color"?: number | string;
+        "flood-opacity"?: number | string;
+        "font-family"?: string;
+        "font-size"?: number | string;
+        "font-size-adjust"?: number | string;
+        "font-stretch"?: number | string;
+        "font-style"?: number | string;
+        "font-variant"?: number | string;
+        "font-weight"?: number | string;
+        "glyph-orientation-horizontal"?: number | string;
+        "glyph-orientation-vertical"?: number | string;
+        "image-rendering"?: number | string;
+        "letter-spacing"?: number | string;
+        "lighting-color"?: number | string;
+        "marker-end"?: string;
+        "marker-mid"?: string;
+        "marker-start"?: string;
+        "paint-order"?: number | string;
+        "pointer-events"?: number | string;
+        "shape-rendering"?: number | string;
+        "stop-color"?: number | string;
+        "stop-opacity"?: number | string;
+        "stroke-dasharray"?: number | string;
+        "stroke-dashoffset"?: number | string;
+        "stroke-linecap"?: "butt" | "round" | "square" | "inherit";
+        "stroke-linejoin"?: "miter" | "round" | "bevel" | "inherit";
+        "stroke-miterlimit"?: number | string;
+        "stroke-opacity"?: number | string;
+        "stroke-width"?: number | string;
+        "text-anchor"?: "start" | "middle" | "end" | "inherit";
+        "text-decoration"?: number | string;
+        "text-rendering"?: number | string;
+        "transform-origin"?: string;
+        "unicode-bidi"?: number | string;
+        "vector-effect"?: number | string;
+        "word-spacing"?: number | string;
+        "writing-mode"?: number | string;
 
         // SVG Specific attributes
         accentHeight?: number | string;
