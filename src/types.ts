@@ -4,6 +4,30 @@
     action, createModel,
     ReadonlySignal, SignalOptions
 } from './state';
+import { VNODE_SYMBOL } from './utils/constants';
+
+/**
+ * Pure description of an element or a component
+ */
+export type VNode = {
+    readonly $$typeof: typeof VNODE_SYMBOL;
+    type: string | Function;
+    props: Record<string, any>;
+};
+
+/**
+ * A value that can be rendered as a child
+ */
+export type Child =
+    | VNode
+    | string
+    | number
+    | bigint
+    | boolean
+    | null
+    | undefined
+    | ReadonlySignal<any>
+    | Child[];
 
 /**
  * Root specific utils for i18n
@@ -344,7 +368,7 @@ export type PreffXUtils<C extends PreffXContext = PreffXContext> = {
         /**
          * JSX content inside
          */
-        children?: any | any[];
+        children?: Child;
     }>;
     /**
      * Render JSX outside the root
@@ -357,7 +381,7 @@ export type PreffXUtils<C extends PreffXContext = PreffXContext> = {
         /*
          * JSX content
          */
-        children?: any | any[];
+        children?: Child;
     }>;
     /**
      * Defer value render

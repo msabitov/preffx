@@ -1,27 +1,16 @@
 // common types
-import type { HydrateCursor, RootScope } from './types';
+import type { HydrateCursor, RootScope, VNode } from './types';
 // common deps
-import { LIBRARY } from './utils/constants';
+import { VNODE_SYMBOL } from './utils/constants';
 
-/**
- * Marker key distinguishing a VNode from a ready DOM/SSR node
- */
-export const VNODE = Symbol(LIBRARY + '.vnode');
-
-/**
- * Pure description of an element or a component
- */
-export type VNode = {
-    [VNODE]: true;
-    type: string | Function;
-    props: Record<string, any>;
-};
+export { VNODE_SYMBOL };
+export type { VNode };
 
 /**
  * True if the value is a VNode
  */
 export const isVNode = (val: any): val is VNode =>
-    !!val && typeof val === 'object' && val[VNODE] === true;
+    !!val && typeof val === 'object' && val.$$typeof === VNODE_SYMBOL;
 
 /**
  * Copy props and normalize `children` to an array
@@ -35,11 +24,10 @@ const normalizeProps = (rawProps?: Record<string, any>): Record<string, any> => 
 };
 
 /**
- * Create a VNode.
- * Pure: does not read ambient state and does not create nodes.
+ * Create a VNode
  */
 export function h(type: string | Function, rawProps?: Record<string, any>): VNode {
-    return { [VNODE]: true, type, props: normalizeProps(rawProps) };
+    return { $$typeof: VNODE_SYMBOL, type, props: normalizeProps(rawProps) };
 }
 
 /**

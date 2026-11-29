@@ -1,4 +1,5 @@
-﻿import type { Signal } from './state';
+﻿import type { Signal, ReadonlySignal } from './state';
+import type { Child, VNode } from './types';
 
 /**
  * JSX types for PreffX (module-scoped).
@@ -6,8 +7,33 @@
  */
 type Booleanish = boolean | "true" | "false";
 type CrossOrigin = "anonymous" | "use-credentials" | "";
+type DomElement = Element;
 
 export namespace JSX {
+    /**
+     * The type of a rendered JSX expression.
+     * PreffX JSX produces a pure `VNode` description.
+     */
+    export type Element = VNode;
+
+    /**
+     * Declares which prop carries children for a component
+     */
+    export interface ElementChildrenAttribute {
+        children: {};
+    }
+
+    /**
+     * Attributes accepted by every JSX element
+     */
+    export interface IntrinsicAttributes {}
+
+    /**
+     * Anything usable as a JSX tag
+     */
+    export type ElementType =
+        | keyof IntrinsicElements
+        | ((props: any, utils: any) => any);
     // All the WAI-ARIA 1.1 attributes from https://www.w3.org/TR/wai-aria-1.1/
     interface AriaAttributes {
         /** Identifies the currently active element when DOM focus is on a composite widget, textbox, group, or application. */
@@ -252,17 +278,21 @@ export namespace JSX {
     type NonFunctionPropertyNames<T> = {
         [K in keyof T]: T[K] extends Function ? never : K;
     }[keyof T];
-    
+
     type OmitMethods<T> = Pick<T, NonFunctionPropertyNames<T>>;
-    
+    /**
+     * A value accepted by an attribute or a DOM property
+     */
+    type Reactive<T> = T | ReadonlySignal<T>;
+
     // Remap properties 'value' to '$value', etc.
-    type Properties<T extends Element> = Partial<{
-        [K in keyof OmitMethods<T> as K extends string ? `\$${K}` : K]: T[K] | Signal<T[K]>;
+    type Properties<T extends DomElement> = Partial<{
+        [K in keyof OmitMethods<T> as K extends string ? `\$${K}` : K]: Reactive<T[K]>;
     } & {
         /**
          * Element children
          */
-        children?: any | any[];
+        children?: Child;
         /**
          * Element namespace
          */
@@ -270,21 +300,21 @@ export namespace JSX {
         /**
          * Element reference
          */
-        $ref: Signal<T> | ((ref: T | null) => void);
+        $ref: Signal<T | null> | ((ref: T | null) => void);
         /**
          * On mount callback
          * @param ref - element
          */
-        $onMount: (ref: T) => (any | Promise<any>);
+        $onMount: (ref: T) => void | Promise<void>;
         /**
          * On destroy callback
          * @param ref - element
          */
-        $onDestroy: (ref: T) => (any | Promise<any>);
+        $onDestroy: (ref: T) => void | Promise<void>;
     }>;
 
     type SignalAttrs<T extends Record<string, any>> = Partial<{
-        [K in keyof OmitMethods<T>]: T[K] | Signal<T[K]>;
+        [K in keyof T]: Reactive<T[K]>;
     }>;
 
     // Remap properties 'value' to '$value', etc.

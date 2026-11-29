@@ -5,6 +5,16 @@ All notable changes to [PreffX](https://github.com/msabitov/preffx) are document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.2] - 2026-11-29
+
+### Fixed
+
+- `JSX` namespace now declares `Element`, `ElementChildrenAttribute`, `IntrinsicAttributes` and `ElementType` for correct TSX typing
+- `ReadonlySignal` is now accepted wherever a signal is allowed, so `computed` can be passed as an attribute or a DOM property
+- `$ref` is typed as `Signal<T | null> | ((ref: T | null) => void)` instead of `Signal<T>`
+- `$onMount` / `$onDestroy` now return `void | Promise<void>` instead of `any | Promise<any>`
+- `children` is typed as `Child` instead of `any | any[]` in `Properties`, `Catch` and `Portal`
+
 ## [0.10.1] - 2026-11-22
 
 ### Added
@@ -284,7 +294,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.10.1]: https://github.com/msabitov/preffx
+[0.10.2]: https://github.com/msabitov/preffx
+[0.10.1]: https://github.com/msabitov/preffx/commit/373494c6e6a14cdd910c0a7ee40c40b2e91c8828
 [0.10.0]: https://github.com/msabitov/preffx/commit/94d602acc8e86194c7ddd65733ca4a1643adad4a
 [0.9.3]: https://github.com/msabitov/preffx/commit/ff94e9a924578cd00275633ef504e14c28e6cdfa
 [0.9.2]: https://github.com/msabitov/preffx/commit/ce2889a5c19dfd4abe47c65c19c1b52725d7fd88
