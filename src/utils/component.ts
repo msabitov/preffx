@@ -237,7 +237,7 @@ export const createComponent = (env: ComponentEnv) => {
         const onMount = (fn: () => void | Promise<void>) => callbacks.mount.add(fn);
         const onDestroy = (fn: () => void | Promise<void>) => callbacks.destroy.add(fn);
 
-        const resolve = (type: Function, props?: any): any => {
+        const resolve = (type: PC<any, any> | APC<any, any>, props?: any): any => {
             const node = materialize(h(type, props), scope);
             onDestroy(() => destroy(node));
             if (isSignal(node)) {

@@ -26,7 +26,7 @@ const normalizeProps = (rawProps?: Record<string, any>): Record<string, any> => 
 /**
  * Create a VNode
  */
-export function h(type: string | Function, rawProps?: Record<string, any>): VNode {
+export function h(type: VNode['type'], rawProps?: Record<string, any>): VNode {
     return { $$typeof: VNODE_SYMBOL, type, props: normalizeProps(rawProps) };
 }
 

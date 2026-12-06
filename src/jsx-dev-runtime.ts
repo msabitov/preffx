@@ -1,11 +1,38 @@
 import type { JSX } from './jsx';
-import { h, Fragment } from './h';
+import { Fragment } from './h';
+import { h } from './vnode';
 
 export type { JSX };
 export type { JSX as JSXInternal };
 
-function jsx(type: string | Function, props: any): any {
+/**
+ * JSX factory used by the automatic runtime
+ * (`jsx: "react-jsx"`)
+ */
+function jsx(type: JSX.ElementType, props: Record<string, any>): JSX.Element {
   return h(type, props);
 }
 
-export { jsx, jsx as jsxs, jsx as jsxDEV, Fragment };
+/**
+ * Static-children variant of the JSX factory
+ */
+function jsxs(type: JSX.ElementType, props: Record<string, any>): JSX.Element {
+  return h(type, props);
+}
+
+/**
+ * Development JSX factory
+ * (`jsx: "react-jsxdev"`)
+ */
+function jsxDEV(
+  type: JSX.ElementType,
+  props: Record<string, any>,
+  _key?: unknown,
+  _isStaticChildren?: boolean,
+  _source?: unknown,
+  _self?: unknown
+): JSX.Element {
+  return h(type, props);
+}
+
+export { jsx, jsxs, jsxDEV, Fragment };

@@ -1,6 +1,6 @@
 // common types
 import type {
-    PC, APC, PreffXRootParams, RootScope, RootUtils, 
+    PC, APC, PreffXContext, PreffXRootParams, RootScope, RootUtils,
     SSRConfig, RenderToStringResult, ResourceEntry
 } from '../types';
 // common deps
@@ -14,8 +14,8 @@ import { renderToString } from './string';
 /**
  * Server root factory mirroring the client `createRoot`, exposing `renderToString`
  */
-export function createRoot(
-    config: Omit<PreffXRootParams, 'utils'> = {}
+export function createRoot<C extends PreffXContext = PreffXContext>(
+    config: Omit<PreffXRootParams<C>, 'utils'> = {}
 ) {
     const { defaultLang, defaultURL } = config;
 
@@ -49,8 +49,8 @@ export function createRoot(
          * @param component - root component
          * @param config - per-render `SSRConfig` (props/serializer/hydration)
          */
-        renderToString<C extends object>(
-            component: PC<C> | APC<C>,
+        renderToString<P extends object>(
+            component: PC<P, C> | APC<P, C>,
             config: SSRConfig = {}
         ): RenderToStringResult {
             const rootScope = reset();

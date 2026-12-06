@@ -9,9 +9,9 @@ import { VNODE_SYMBOL } from './utils/constants';
 /**
  * Pure description of an element or a component
  */
-export type VNode = {
+export type VNode<T extends object = any> = {
     readonly $$typeof: typeof VNODE_SYMBOL;
-    type: string | Function;
+    type: string | PC<T> | APC<T>;
     props: Record<string, any>;
 };
 
@@ -58,7 +58,7 @@ export type RoutingRootUtils = {
     navigate: Navigate;
 };
 
-export type PreffXRootParams = {
+export type PreffXRootParams<C extends PreffXContext = PreffXContext> = {
     /**
      * Prefix for unique ids
      */
@@ -66,7 +66,7 @@ export type PreffXRootParams = {
     /**
      * Root component context
      */
-    context?: Record<string, any>;
+    context?: C;
     /**
      * Default language for i18n (e.g. 'en', 'ru')
      * If not provided, falls back to <html lang> attribute or ''
@@ -85,7 +85,7 @@ export type PreffXRootParams = {
 /**
  * Mount configuration for `root.mount(type, config)`
  */
-export type PreffXMountConfig = {
+export type PreffXMountConfig<P extends object = object> = {
     /**
      * Optional container to mount into (defaults to `document.body`).
      * `document` itself is normalized to its `documentElement`.
@@ -94,7 +94,7 @@ export type PreffXMountConfig = {
     /**
      * Props for the root component
      */
-    props?: object;
+    props?: P;
     /**
      * Parse the server-sent per-root preload data during hydration.
      * The scope of the payload is the root prefix
@@ -117,7 +117,10 @@ export type DictProxy<T extends object> = {
         : ReadonlySignal<T[K]>;
 };
 
-type PreffXContext = Record<string | symbol, any>;
+/**
+ * Root component context
+ */
+export type PreffXContext = Record<string | symbol, any>;
 
 /**
  * Read-only snapshot of a resource's lifecycle

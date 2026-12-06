@@ -5,6 +5,15 @@ All notable changes to [PreffX](https://github.com/msabitov/preffx) are document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.3] - 2026-12-06
+
+### Fixed
+
+- `h()` now has overloads
+- jsx factories types improved
+- `PreffXContext` is exported, and `createRoot<C>()` accepts a context generic
+- `renderToString<P>()` infers props from the component type
+
 ## [0.10.2] - 2026-11-29
 
 ### Fixed
@@ -294,7 +303,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.10.2]: https://github.com/msabitov/preffx
+[0.10.3]: https://github.com/msabitov/preffx
+[0.10.2]: https://github.com/msabitov/preffx/commit/9a36e92ea7f3fc60e721752bcc6b4093709ab4bb
 [0.10.1]: https://github.com/msabitov/preffx/commit/373494c6e6a14cdd910c0a7ee40c40b2e91c8828
 [0.10.0]: https://github.com/msabitov/preffx/commit/94d602acc8e86194c7ddd65733ca4a1643adad4a
 [0.9.3]: https://github.com/msabitov/preffx/commit/ff94e9a924578cd00275633ef504e14c28e6cdfa

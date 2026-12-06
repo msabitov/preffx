@@ -1,6 +1,6 @@
 // common types
 import type {
-    PC, APC, PreffXRootParams, RootScope, PreffXMountConfig, Navigate
+    PC, APC, PreffXContext, PreffXRootParams, RootScope, PreffXMountConfig, Navigate
 } from './types';
 // common deps
 import { h, Fragment } from './h';
@@ -13,7 +13,7 @@ import { component } from './client/component';
 import { node as createNode } from './client/node';
 import { setHydratedData, createCursor } from './client/hydration';
 
-export type { PC, APC };
+export type { PC, APC, PreffXContext };
 
 export type { JSX } from './jsx';
 
@@ -27,7 +27,9 @@ export { h };
 /**
  * Create PreffX root
  */
-export function createRoot(params?: Omit<PreffXRootParams, 'utils'>) {
+export function createRoot<C extends PreffXContext = PreffXContext>(
+    params?: Omit<PreffXRootParams<C>, 'utils'>
+) {
     let root!: ParentNode;
     const resolveRoot = (n?: ParentNode): ParentNode => {
         if (n) return n == document ? document.documentElement : n;
@@ -120,12 +122,11 @@ export function createRoot(params?: Omit<PreffXRootParams, 'utils'>) {
          *   - `parser` — parser for the root's per-prefix preload script
          */
         mount<T extends object>(
-            type: PC<T> | APC<T>,
-            config: PreffXMountConfig = {}
+            type: PC<T, C> | APC<T, C>,
+            config: PreffXMountConfig<T> = {}
         ): void {
             const {
                 node,
-                props = {},
                 parser = JSON.parse
             } = config;
             root = resolveRoot(node);
@@ -167,7 +168,7 @@ export function createRoot(params?: Omit<PreffXRootParams, 'utils'>) {
             const cursor = isHydrating ? createCursor(root as Node) : undefined;
             const rootEffects = childrenEffects({
                 root: root as Node & ParentNode,
-                children: h(type, props),
+                children: h(type, config.props),
                 scope,
                 cursor
             });

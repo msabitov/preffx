@@ -11,7 +11,7 @@ import { jsxToStatic, serializeData } from './utils';
  * Server-render a component tree to an HTML string
  */
 export const renderToString = (
-    component: PC<any> | APC<any>,
+    component: PC<any, any> | APC<any, any>,
     config: SSRConfig = {},
     scope: RootScope
 ): RenderToStringResult => {
