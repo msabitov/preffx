@@ -5,8 +5,10 @@ import type {
     ResourceEntry
 } from '../types';
 // common deps
-import { signal as preactSignal } from '../state';
+import { signal as preactSignal, batch } from '../state';
 import { LIBRARY } from './constants';
+import { createIntlRegistry } from './intl';
+import { createRoutingRegistry } from './routing';
 
 export const pathSymbol = Symbol(LIBRARY + '.path');
 export const routeParamsSymbol = Symbol(LIBRARY + '.routeParams');
@@ -40,18 +42,38 @@ export class Renderer {
      * Create a fresh root scope for a mount
      */
     static createRootScope = (
-        customPrefix: string | undefined,
-        utils: RootUtils,
+        params: any,
         context: Record<string | symbol, any> = {}
     ): RootScope => {
-        const prefix = Renderer.nextPrefix(customPrefix);
+        const prefix = Renderer.nextPrefix(params.prefix);
+        const resources = new Map<string, ResourceEntry>();
+        const intl = createIntlRegistry({
+            cache: resources,
+            dictionaryURL: params.dictionaryURL,
+            initialLang: params.initialLang,
+            signal: preactSignal,
+            batch
+        });
+        const routing = createRoutingRegistry({
+            defaultURL: params.defaultURL,
+            fallbackURL: params.fallbackURL
+        });
+        const utils: RootUtils = {
+            lang: intl.lang,
+            setLang: intl.setLang,
+            url: routing.url,
+            navigate: routing.navigate
+        };
         return {
             prefix,
             context,
             shared: { index: 0 },
             utils,
+            intl,
+            routing,
             idCounter: 0,
-            resourceIndex: 0
+            resourceIndex: 0,
+            resources
         };
     };
 
@@ -79,15 +101,16 @@ export class Renderer {
         fetcher: (signal: AbortSignal) => Promise<unknown>,
         timeout?: number
     ): ResourceEntry => {
-        const resources = scope.resources ?? (scope.resources = new Map<string, ResourceEntry>());
+        const resources = scope.resources;
         const existing = resources.get(key);
         if (existing) return existing;
         const entry: ResourceEntry = {
             fetcher,
             timeout,
             state: preactSignal<unknown>(undefined),
-            error: preactSignal<{ message: string; name: string } | null>(null),
-            pending: preactSignal<boolean>(true)
+            error: preactSignal<Error | null>(null),
+            pending: preactSignal<boolean>(true),
+            generation: 0
         };
         resources.set(key, entry);
         return entry;

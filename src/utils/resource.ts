@@ -1,6 +1,6 @@
 // common types
 import type {
-    ResourceCacheEntry, ResourceState, RootScope,
+    ResourceState, RootScope,
     ResourceContext, MutableState, ResourceArg, ResourceOptions
 } from '../types';
 // common deps
@@ -64,26 +64,6 @@ export const setDataOnly = <T, E = Error>(res: MutableState<T, E>, value: T, bat
         res.error.value = null;
         res.pending.value = false;
     });
-
-/**
- * Get (or lazily create) the shared cache entry for an explicit `key`.
- * Only explicit keys participate in caching; positional keys pass through.
- */
-export const useCacheEntry = (
-    scope: RootScope,
-    key: string,
-    signal: ResourceContext['signal']
-): ResourceCacheEntry | undefined => {
-    const cache = scope.resourceCache ?? (scope.resourceCache = new Map<string, ResourceCacheEntry>());
-    const existing = cache.get(key);
-    if (existing) return existing;
-    const entry: ResourceCacheEntry = {
-        state: signal<unknown>(undefined),
-        error: signal<Error | null>(null)
-    };
-    cache.set(key, entry);
-    return entry;
-};
 
 export const registerBoundary = (
     scope: RootScope,

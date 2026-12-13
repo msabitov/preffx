@@ -153,12 +153,12 @@ describe('SSR utils components', () => {
 
 describe('server createRoot parity', () => {
     // Key invariant fixed by the server `createRoot`: the root options
-    // (prefix/context/defaultLang/defaultURL) MUST reach both SSR methods, just
+    // (prefix/context/initialLang/defaultURL) MUST reach both SSR methods, just
     // like they reach the client mount — no more stubbed lang/url on the server.
     const parityRoot = createRoot({
         prefix: 'p',
         context: { tenant: 'acme' },
-        defaultLang: 'ru',
+        initialLang: 'ru',
         defaultURL: new URL('https://app.example/docs')
     });
 

@@ -3,9 +3,10 @@ import type { Resource, ResourceState, ResourceArg, ResourceContext, ResourceOpt
 // common deps
 import type { Signal } from '../state';
 import {
-    resourceKey, registerBoundary, parseArg, useCacheEntry,
+    resourceKey, registerBoundary, parseArg,
     resetLoading, setResolved, setFailed, setErrorOnly, setDataOnly
 } from '../utils/resource';
+import { getCacheEntry, loadCacheEntry, resetCacheEntry } from '../utils/cache';
 // client deps
 import { getHydratedData } from './hydration';
 
@@ -14,8 +15,8 @@ export const resource = ({
 }: ResourceContext) => <T = any, E = Error>(fetcher: ResourceArg<T>['fetcher'], options?: ResourceOptions<T>): Resource<T, E> => {
     const { fetcher: fn, initial, key: customKey, timeout, keepPreviousState } = parseArg(fetcher, options);
     const key = customKey ?? resourceKey(scope, componentPrefix);
-    // Explicit keys share a per-root cache entry (state/error); pending stays per-component
-    const cacheEntry = customKey ? useCacheEntry(scope, key, signal) : undefined;
+    // Explicit keys share a per-root cache entry (state/error/request)
+    const cacheEntry = customKey ? getCacheEntry(scope.resources, key, fn, signal) : undefined;
     // With `initial`, data is already available,
     // so we avoid showing a Suspense fallback
     const pending = signal<boolean>(initial === undefined);
@@ -26,7 +27,11 @@ export const resource = ({
     };
     registerBoundary(scope, key, res.pending as ResourceState['pending']);
     const refetchCounter = signal(0);
-    const refetch = () => { refetchCounter.value++; };
+    const refetch = () => {
+        // a shared request must be dropped to refresh next
+        if (cacheEntry) resetCacheEntry(cacheEntry);
+        refetchCounter.value++;
+    };
     const mutate = (value: T | null) => {
         if (value === null) batch(() => {
             res.state.value = null;
@@ -70,6 +75,30 @@ export const resource = ({
             res.pending.value = true;
         } else resetLoading(res, batch);
         firstRun = false;
+
+        if (cacheEntry) {
+            let timeoutId: ReturnType<typeof setTimeout> | undefined;
+            if (timeout !== undefined) {
+                timeoutId = setTimeout(() => {
+                    resetCacheEntry(cacheEntry);
+                    setFailed(res, new Error('Resource timed out') as E, batch);
+                }, timeout);
+            }
+            loadCacheEntry(cacheEntry, batch).then(
+                () => {
+                    if (timeoutId !== undefined) clearTimeout(timeoutId);
+                    res.pending.value = false;
+                },
+                () => {
+                    if (timeoutId !== undefined) clearTimeout(timeoutId);
+                    res.pending.value = false;
+                }
+            );
+            return () => {
+                if (timeoutId !== undefined) clearTimeout(timeoutId);
+            };
+        }
+
         abortController?.abort();
         const ac = abortController = new AbortController();
         let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -92,11 +121,12 @@ export const resource = ({
         };
     });
     const cancel = () => {
-        abortController?.abort();
+        if (!cacheEntry) abortController?.abort();
         res.pending.value = false;
     };
     const invalidate = () => {
-        scope.resourceCache?.delete(key);
+        if (cacheEntry) resetCacheEntry(cacheEntry);
+        scope.resources.delete(key);
     };
     return [res, { refetch, mutate, cancel, invalidate }];
 };

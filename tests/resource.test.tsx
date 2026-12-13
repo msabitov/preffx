@@ -346,6 +346,58 @@ describe('client resource', () => {
         root.destroy();
     });
 
+    test('deduplicates concurrent loads of the same key', async () => {
+        const key = 'it/abbr';
+        const firstId = 'first';
+        const secondId = 'second';
+        const value = 'Same value';
+        const root = createRoot();
+        const fetcher = vi.fn().mockImplementation(
+            () => new Promise<string>((resolve) => setTimeout(() => resolve(value), 20))
+        );
+        const SharedView: PC = (_p, { resource, computed }) => {
+            const [ firstResult ] = resource(fetcher, { key });
+            const [ secondResult ] = resource(fetcher, { key });
+            const firstResultValue = computed(() => firstResult.state.value ?? 'none');
+            const secondResultValue = computed(() => secondResult.state.value ?? 'none');
+            return h('div', {
+                children: [
+                    h('span', { id: firstId, children: [firstResultValue] }),
+                    h('span', { id: secondId, children: [secondResultValue] })
+                ]
+            });
+        };
+        root.mount(SharedView, { node: setupRoot() });
+        await tick(40);
+
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(rootElement.querySelector('#' + firstId)?.textContent).toBe(value);
+        expect(rootElement.querySelector('#' + secondId)?.textContent).toBe(value);
+        root.destroy();
+    });
+
+    test('does not share the cache between independent roots', async () => {
+        const fetcher = vi.fn().mockResolvedValue('data');
+        const CacheView: PC = (_p, { resource, computed }) => {
+            const [res] = resource(fetcher, { key: 'root-scoped-key' });
+            const display = computed(() => res.state.value ?? 'none');
+            return h('span', { id: 'root-cache', children: [display] });
+        };
+
+        const first = createRoot();
+        first.mount(CacheView, { node: setupRoot() });
+        await tick();
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        first.destroy();
+        rootElement.remove();
+
+        const second = createRoot();
+        second.mount(CacheView, { node: setupRoot() });
+        await tick();
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        second.destroy();
+    });
+
     test('starts not-pending when an initial value is provided', async () => {
         const root = createRoot();
         const fetcher = vi.fn().mockImplementation(() => new Promise<string>(() => {}));

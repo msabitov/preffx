@@ -169,7 +169,11 @@ export const serializeData = (
         // Only serialize resources that actually resolved;
         // pending ones are refetched on the client anyway
         if (!entry.pending.value) {
-            if (entry.error?.value) errors[key] = entry.error.value;
+            const error = entry.error.value;
+            if (error) {
+                const { name, message } = error;
+                errors[key] = { name, message };
+            }
             else data[key] = entry.state.value;
         }
     });

@@ -1,3 +1,65 @@
+// common types
+import type { Navigate, RoutingRegistry } from '../types';
+// common deps
+import {
+    signal as preactSignal,
+    computed as preactComputed,
+    Signal
+} from '../state';
+
+export type RoutingRegistryParams = {
+    /**
+     * Explicit initial URL
+     */
+    defaultURL?: URL;
+    /**
+     * Fallback used when neither `defaultURL` nor `location` is available (SSR)
+     */
+    fallbackURL?: string;
+};
+
+/**
+ * Create the per-root routing registry
+ */
+export const createRoutingRegistry = ({
+    defaultURL,
+    fallbackURL = 'http://localhost'
+}: RoutingRegistryParams = {}): RoutingRegistry => {
+    const detached = !!defaultURL || !globalThis.navigation;
+    const rawUrl = defaultURL || globalThis.location?.href || fallbackURL;
+    let watchers = 0;
+    const urlSignal: Signal<URL> = preactSignal(new URL(rawUrl), {
+        watched: () => { watchers++; },
+        unwatched: () => { watchers--; }
+    });
+    const url = preactComputed(() => urlSignal.value);
+
+    // navigation listener: only intercept when someone watches the URL
+    const navigation = detached ? undefined : globalThis.navigation;
+    navigation?.addEventListener('navigate', (event) => {
+        const nextUrl = new URL(event.destination.url);
+        // cross-origin navigation is left to the browser
+        if (nextUrl.origin !== url.peek().origin) return;
+        if (watchers) {
+            event.preventDefault();
+            urlSignal.value = nextUrl;
+        }
+    });
+
+    const resolveUrl = (value: string | URL) =>
+        value instanceof URL ? value : new URL(value, urlSignal.peek().href);
+
+    const navigate = (value: string | URL, options?: any) => {
+        if (detached) {
+            urlSignal.value = resolveUrl(value);
+            return;
+        }
+        return navigation?.navigate(value, options);
+    };
+
+    return { url, navigate: navigate as unknown as Navigate };
+};
+
 /**
  * match-path — path pattern matching similar to React Router
  */

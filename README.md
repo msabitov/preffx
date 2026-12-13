@@ -381,12 +381,12 @@ export const App: PC = (props, { routes }) => {
 };
 ```
 
-- Simple i18n example:
+- Simple i18n example with an in-code dictionary:
 
 ```tsx
 import type { PC } from 'preffx';
 
-const dictionary = {
+const source = {
     en: {
         openProfile: 'Open profile',
         showStats: 'Show statistics'
@@ -397,58 +397,74 @@ const dictionary = {
     }
 };
 
-export const App: PC = (props, { computed, lang }) => {
-    const captions = computed(() => {
-        // depends on lang signal
-        return dictionary[lang.value] || dictionary.en;
-    });
+export const App: PC = (props, { dictionary }) => {
+    // synchronized with the lang signal
+    const translate = dictionary(source);
     return <div>
-        <button>{captions.openProfile}</button>
-        <button>{captions.showStats}</button>
+        <button>{translate('openProfile')}</button>
+        <button>{translate('showStats')}</button>
     </div>;
 };
 ```
 
-- Advanced i18n example:
+- Advanced i18n example with dictionaries loaded as resources. Dictionaries are plain JSON files fetched from `${dictionaryURL}/${lang}/${name}.json`. For example, `dictionaryURL='my-site.com/public/intl'` then dictionaries will be fetched from:
+
+```
+my-site.com/public/intl/en/keys.json
+my-site.com/public/intl/ru/keys.json
+```
+
+A dictionary is a simple JSON:
+
+```json
+{
+    "openProfile": "Open profile {id}",
+    "showStats": "Show statistics",
+    "friends": {
+        "one": "{count} friend",
+        "other": "{count} friends"
+    }
+}
+```
+
+Configure the root once:
 
 ```tsx
-import type { APC } from 'preffx';
+import { createRoot } from 'preffx';
+import { App } from './App';
 
-const getRuDictionary = async () => {
-    // there can be dynamic imports
-    return {
-        openProfile(name: string) {
-            return 'Открыть профиль № ' + name;
-        },
-        showStats: 'Показать статистику'
-    };
+createRoot({
+    dictionaryURL: 'https://my-site.com/public/intl',
+    initialLang: 'en'
+}).mount(App, { node: document.getElementById('app')! });
+```
+
+Use `dictionaryResource()` inside a component. It is just a specialized `resource` version with `translate` function:
+
+```tsx
+import type { PC } from 'preffx';
+
+type Keys = {
+    openProfile: string;
+    showStats: string;
+    friends: { one: string; other: string };
 };
 
-const getEnDictionary = async () => {
-    // there can be dynamic imports
-    return {
-        openProfile(name: string) {
-            return 'Open profile № ' + name;
-        },
-        showStats: 'Show stats'
-    };
-};
-
-export const App: APC = async (props, { dict, setLang }) => {
-    const initialDict = await getEnDictionary();
-    // locales need to be passed with dictionary resolvers,
-    // resolvers can be async
-    const captions = dict({
-        ru: getRuDictionary,
-        en: getEnDictionary
-    }, initialDict);
+export const App: PC = (props, { dictionaryResource, signal }) => {
+    const { translate, pending, error } = dictionaryResource<Keys>('keys');
+    const id = signal('42');
     return <div>
-        <button onClick={() => setLang('en')}>EN</button>
-        <button onClick={() => setLang('ru')}>RU</button>
-        <span>
-            <button>{captions.openProfile('42')}</button>
-            <button>{captions.showStats}</button>
-        </span>    
+        <button>{translate('openProfile', { id })}</button>
+        <button>{translate('showStats')}</button>
+        <button>{translate('friends', 3)}</button>
+        {pending.value ? 'loading…' : null}
+        {error.value?.message}
     </div>;
 };
 ```
+
+`dictionary(source)` returns the `translate` function directly. `dictionaryResource(name)` returns a resource-like object with `translate`, `pending`, `error` and `ready`. Both share the same `translate` signature, so the arguments form selects the mode:
+
+- `translate(key)` — plain value by dot-path key;
+- `translate(key, params)` — `{name}` placeholders substituted; param values may be signals;
+- `translate(key, count)` — plural form via `Intl.PluralRules(lang)`; `count` may be a signal.

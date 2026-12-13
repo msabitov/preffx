@@ -1,4 +1,4 @@
-﻿import {
+import {
     Signal, signal, computed,
     effect, batch, untracked,
     action, createModel,
@@ -29,12 +29,44 @@ export type Child =
     | ReadonlySignal<any>
     | Child[];
 
+export type DictionaryShape = Record<string, any>;
+export type DictionarySource = Record<string, DictionaryShape>;
+export type DictionaryParamsDefault = Record<string, unknown | ReadonlySignal<unknown>>;
+export type DictionaryParams = DictionaryParamsDefault | ReadonlySignal<DictionaryParamsDefault>;
+/**
+ * Dot-path keys of a dictionary shape
+ */
+export type DictionaryKey<T> =
+    string extends keyof T
+        ? string
+        : T extends object
+            ? {
+                [K in keyof T & string]:
+                    T[K] extends object
+                        ? T[K] extends readonly any[]
+                            ? K
+                            : K | `${K}.${DictionaryKey<T[K]> & string}`
+                        : K;
+            }[keyof T & string]
+            : string;
+/**
+ * Per-root i18n registry
+ */
+export type IntlRegistry = {
+    dictionaryURL: string;
+    initialLang: string;
+    lang: Signal<string>;
+    setLang: (value: string | null) => Promise<void>;
+    generation: number;
+    names: Set<string>;
+    pending: Signal<boolean>;
+};
 /**
  * Root specific utils for i18n
  */
 export type IntlRootUtils = {
     lang: ReadonlySignal<string>;
-    setLang: (value: string | null) => void;
+    setLang: (value: string | null) => Promise<void>;
 };
 
 /**
@@ -53,7 +85,7 @@ export type Navigate = (
 /**
  * Root specific utils for routing
  */
-export type RoutingRootUtils = {
+export type RoutingRegistry = {
     url: ReadonlySignal<URL>;
     navigate: Navigate;
 };
@@ -68,10 +100,16 @@ export type PreffXRootParams<C extends PreffXContext = PreffXContext> = {
      */
     context?: C;
     /**
-     * Default language for i18n (e.g. 'en', 'ru')
-     * If not provided, falls back to <html lang> attribute or ''
+     * Absolute base path of all dictionaries
+     * @description
+     * A dictionary is fetched from `${dictionaryURL}/${lang}/${name}.json`.
+     * With no `initialLang` it is fetched from `${dictionaryURL}/${name}.json`
      */
-    defaultLang?: string;
+    dictionaryURL?: string;
+    /**
+     * Initial language of the root (e.g. 'en', 'ru').
+     */
+    initialLang?: string;
     /**
      * Default URL for root
      */
@@ -79,7 +117,7 @@ export type PreffXRootParams<C extends PreffXContext = PreffXContext> = {
     /**
      * Root specific utils
      */
-    utils: IntlRootUtils & RoutingRootUtils;
+    utils: IntlRootUtils & RoutingRegistry;
 };
 
 /**
@@ -105,16 +143,32 @@ export type PreffXMountConfig<P extends object = object> = {
 
 export type SignalWithPrev<T = any> = Signal<T> & {prev: T | undefined};
 
+export type DictionaryTranslate<T extends DictionaryShape = DictionaryShape> = {
+    (key: DictionaryKey<T>): ReadonlySignal<string>;
+    (key: DictionaryKey<T>, params: DictionaryParams): ReadonlySignal<string>;
+    (key: DictionaryKey<T>, count: number | ReadonlySignal<number>): ReadonlySignal<string>;
+};
+
 /**
- * DictProxy — proxy over a resolved dictionary object.
- * Each key becomes a callable property that returns a ReadonlySignal.
- * - For scalar fields: `proxy.title` → `ReadonlySignal<string>` (computed)
- * - For function fields: `proxy.greet('John')` → `ReadonlySignal<string>` (also computed)
+ * Utilities returned by `dictionaryResource(name)`
  */
-export type DictProxy<T extends object> = {
-    [K in keyof T]: T[K] extends (...args: infer P) => infer R
-        ? (...args: P) => ReadonlySignal<R>
-        : ReadonlySignal<T[K]>;
+export type DictionaryUtils<T extends DictionaryShape = DictionaryShape> = {
+    /**
+     * Value by key: plain, interpolated or plural — depending on the second argument
+     */
+    translate: DictionaryTranslate<T>;
+    /**
+     * Dictionary is loading
+     */
+    pending: ReadonlySignal<boolean>;
+    /**
+     * Last load error (previous data is kept)
+     */
+    error: ReadonlySignal<Error | null>;
+    /**
+     * Dictionary is loaded and has no error
+     */
+    ready: ReadonlySignal<boolean>;
 };
 
 /**
@@ -286,16 +340,21 @@ export type PreffXUtils<C extends PreffXContext = PreffXContext> = {
      */
     lang: ReadonlySignal<string>;
     /**
-     * Set language — updates <html lang="..."> attribute and lang signal
+     * Switch language
      * @param value - language code (e.g. 'en', 'ru')
      */
-    setLang: (value: string) => void;
+    setLang: (value: string | null) => Promise<void>;
     /**
-     * Dictionary — returns a DictProxy where each field is a callable signal
-     * @param resolvers
-     * @param initial
+     * In-code dictionary bound to the current language.
+     * Returns the `translate` function directly
+     * @param source - `{ en: {...}, ru: {...} }`
      */
-    dict: <T extends object>(resolvers: Record<string, () => (T | Promise<T>)>, initial?: T) => DictProxy<T>;
+    dictionary: <T extends DictionarySource>(source: T) => DictionaryTranslate<T[keyof T]>;
+    /**
+     * JSON dictionary bound to the current language, loaded as a resource
+     * @param name - dictionary name, resolved as `${dictionaryURL}/${lang}/${name}.json`
+     */
+    dictionaryResource: <T extends DictionaryShape = DictionaryShape>(name: string) => DictionaryUtils<T>;
     /**
      * useState-like hook
      * @param initial — initial value or factory function
@@ -488,6 +547,14 @@ export type RootScope = {
      */
     utils: RootUtils;
     /**
+     * Per-root i18n registry
+     */
+    intl: IntlRegistry;
+    /**
+     * Per-root routing registry
+     */
+    routing: RoutingRegistry;
+    /**
      * Per-component id counter
      */
     idCounter: number;
@@ -496,15 +563,9 @@ export type RootScope = {
      */
     resourceIndex: number;
     /**
-     * SSR resource map (only during server rendering)
+     * Per-root resource map
      */
-    resources?: Resources;
-    /**
-     * Per-root cache of resolved resource data keyed by explicit `key`.
-     * Identical keys reuse the same data.
-     * Only populated for resources with an explicit `key`.
-     */
-    resourceCache?: Map<string, ResourceCacheEntry>;
+    resources: Resources;
     /**
      * Client-side hydration state, created lazily by the client `createRoot`
      * and shared down the tree by reference. Absent on the server.
@@ -527,22 +588,7 @@ export type HydrationState = {
 };
 
 /**
- * A single cached resource data entry (shared by explicit `key`).
- * Holds only the resolved data + error; loading/pending stays per-component
- */
-export type ResourceCacheEntry = {
-    /**
-     * State signal
-     */
-    state: Signal<unknown>;
-    /**
-     * Error signal
-     */
-    error: Signal<Error | null>;
-};
-
-/**
- * A single SSR resource entry
+ * A single resource entry
  */
 export type ResourceEntry = {
     /**
@@ -558,17 +604,29 @@ export type ResourceEntry = {
      */
     state: Signal<unknown>;
     /**
-     * Serialized error (message/name) if the preload fetcher rejected
+     * Reactive error
      */
-    error?: Signal<{ message: string; name: string } | null>;
+    error: Signal<Error | null>;
     /**
-     * Whether the resource has finished loading (preload resolved)
+     * Whether the resource has finished loading
      */
     pending: Signal<boolean>;
+    /**
+     * Shared promise for this key
+     */
+    promise?: Promise<unknown>;
+    /**
+     * Abort controller of the shared request
+     */
+    controller?: AbortController;
+    /**
+     * Bumped on `refetch` / `invalidate`
+     */
+    generation: number;
 };
 
 /**
- * SSR resource map. Absent on the client.
+ * Per-root resource map
  */
 export type Resources = Map<string, ResourceEntry>;
 

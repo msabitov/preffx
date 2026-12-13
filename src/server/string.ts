@@ -39,10 +39,7 @@ export const renderToString = (
                     } catch (err) {
                         if (!controller.signal.aborted) {
                             entry.state.value = undefined;
-                            entry.error!.value = {
-                                message: err instanceof Error ? err.message : String(err),
-                                name: err instanceof Error ? err.name : 'Error'
-                            };
+                            entry.error.value = err instanceof Error ? err : new Error('' + err);
                         }
                     } finally {
                         entry.pending.value = false;

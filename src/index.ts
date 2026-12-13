@@ -1,10 +1,9 @@
 // common types
 import type {
-    PC, APC, PreffXContext, PreffXRootParams, RootScope, PreffXMountConfig, Navigate
+    PC, APC, PreffXContext, PreffXRootParams, RootScope, PreffXMountConfig
 } from './types';
 // common deps
 import { h, Fragment } from './h';
-import { signal as preactSignal, computed as preactComputed } from './state';
 import { destroy, mount, PREFFX_PRELOAD_ATTR } from './utils/core';
 import { Renderer } from './utils/render';
 // client deps
@@ -39,80 +38,21 @@ export function createRoot<C extends PreffXContext = PreffXContext>(
     let clearEffects: Function;
     let children: any;
 
-    // root language signal
-    const rawLang = params?.defaultLang !== undefined
-        ? params.defaultLang
-        : globalThis.document?.documentElement?.getAttribute('lang') || '';
-    const langSignal = preactSignal(rawLang);
-    const readonlyLang = preactComputed(() => langSignal.value || params?.defaultLang || '');
-
-    const setLang = (value: string | null) => {
-        globalThis.document?.documentElement?.setAttribute('lang', value || params?.defaultLang || '')
-    };
-
-    // observe <html lang> attribute changes and sync
-    const htmlElement = globalThis.document?.documentElement;
-    let langObserver: MutationObserver | null = null;
-    if (htmlElement) {
-        langObserver = new MutationObserver(() => langSignal.value = htmlElement.getAttribute('lang') || '');
-        langObserver.observe(htmlElement, { attributes: true, attributeFilter: ['lang'] });
-    }
-
-    // root URL signal
-    // Detached routing (signal-managed navigation) is implied when a custom `defaultURL` is provided
-    // or when the browser Navigation API is unavailable (SSR / headless environment)
-    const useDetachedRouting = !!params?.defaultURL || !globalThis.navigation;
-    const rawUrl = params?.defaultURL || globalThis.location.href;
-    let URL_WATCHERS = 0;
-    const urlSignal = preactSignal(new URL(rawUrl), {
-        watched: () => { URL_WATCHERS++; },
-        unwatched: () => { URL_WATCHERS--; }
-    });
-    const readonlyUrl = preactComputed(() => urlSignal.value);
-
-    // navigation listener
-    const globalNavigation = useDetachedRouting ? undefined : globalThis.navigation;
-    globalNavigation?.addEventListener('navigate', (event) => {
-        const nextUrl = new URL(event.destination.url);
-        const currentUrl = readonlyUrl.peek();
-        // if the navigation is cross-origin
-        const isCrossDomain = nextUrl.origin !== currentUrl.origin;
-        if (isCrossDomain) return;
-        else if (URL_WATCHERS) {
-            // custom handling
-            event.preventDefault();
-            urlSignal.value = nextUrl;
-        }
-    });
-
-    const resolveUrl = (url: string | URL) => {
-        // resolve relative paths against the current URL so the signal always holds a URL
-        return url instanceof URL
-            ? url
-            : new URL(url, urlSignal.peek().href);
-    };
-
-    const navigate = (url: string | URL, options?: any) => {
-        if (useDetachedRouting) {
-            urlSignal.value = resolveUrl(url);
-            return;
-        }
-        return globalNavigation?.navigate(url, options);
-    };
-
-    const rootUtils = {
-        lang: readonlyLang, setLang,
-        url: readonlyUrl, navigate: navigate as unknown as Navigate
-    };
-
-    // root-specific utils (lang, url, navigate) and user-provided context,
-    // shared across every mount of this root
-    const utils = rootUtils;
     const baseContext: Record<string | symbol, any> = Renderer.createContext(params?.context);
     const rootContext: Record<string | symbol, any> = {...baseContext};
-    const rootScope: RootScope = Renderer.createRootScope(params?.prefix, utils, rootContext);
+    // utils and the i18n/routing registries are built inside the scope
+    const rootScope: RootScope = Renderer.createRootScope({
+        prefix: params?.prefix,
+        dictionaryURL: params?.dictionaryURL,
+        initialLang: params?.initialLang,
+        defaultURL: params?.defaultURL
+    }, rootContext);
 
     return {
+        /**
+         * Switch language
+         */
+        setLang: rootScope.intl.setLang,
         /**
          * Mount JSX.
          * @param type - root component function
@@ -182,7 +122,6 @@ export function createRoot<C extends PreffXContext = PreffXContext>(
         destroy() {
             destroy(children);
             clearEffects?.();
-            langObserver?.disconnect();
             root.replaceChildren();
         }
     };

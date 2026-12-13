@@ -1,6 +1,6 @@
 // common types
 import {
-    PC, APC, DictProxy, RootScope, HydrateCursor,
+    PC, APC, RootScope, HydrateCursor, DictionaryShape, DictionarySource,
     Resource, ResourceArg, ResourceContext, ResourceOptions
 } from '../types';
 // common deps
@@ -20,6 +20,7 @@ import {
 import {
     destroy, isPromise, isSignal, resolveDeepRawValue, resolveValue, onDestroyCallback,
 } from '../utils/core';
+import { createDictionary, createDictionaryResource } from '../utils/intl';
 import { matchPath } from '../utils/routing';
 import { pathSymbol, Renderer, routeParamsSymbol } from '../utils/render';
 import { h, materialize } from '../vnode';
@@ -315,52 +316,17 @@ export const createComponent = (env: ComponentEnv) => {
         const readonlyUrl = scope.utils.url;
         const navigate = scope.utils.navigate;
 
-        const dict = <T extends object>(
-            resolvers: Record<string, () => (T | Promise<T>)>,
-            initial?: T
-        ): DictProxy<T> => {
-            const dictSignal = preactSignal(initial ?? ({} as T));
-            preactEffect(() => {
-                const langValue = readonlyLang.value;
-                const langValueParts = langValue.split('-');
-                // lang can be "en-US" for example
-                const resolver = resolvers[langValue] || langValueParts[0] !== langValue && resolvers[langValueParts[0]] || resolvers['*'];
-                if (!resolver) {
-                    dictSignal.value = {} as T;
-                    return;
-                }
-                const result = resolver();
-                if (!isPromise(result)) {
-                    dictSignal.value = result as T;
-                    return;
-                }
-                let cancelled = false;
-                (result as Promise<T>).then(dict => {
-                    if (!cancelled) dictSignal.value = dict;
-                }).catch(() => {
-                    if (!cancelled) dictSignal.value = {} as T;
-                });
-                return () => { cancelled = true; };
-            });
+        /**
+         * In-code dictionary
+         */
+        const dictionary = <T extends DictionarySource>(source: T) =>
+            createDictionary<T>({ source, scope, computed});
 
-            // Per-field computed cache (for non-function access)
-            const fieldCache = new Map<string, ReadonlySignal<any>>();
-            return new Proxy({} as DictProxy<T>, {
-                get(_, key) {
-                    if (typeof key !== 'string') return Reflect.get(_, key);
-                    const field = () => (dictSignal.value as any)[key];
-                    // functional field
-                    if (typeof (dictSignal.peek() as any)[key] === 'function') {
-                        return (...args: any[]) => preactComputed(() => field()(...args));
-                    }
-                    // scalar field
-                    if (!fieldCache.has(key)) {
-                        fieldCache.set(key, preactComputed(field));
-                    }
-                    return fieldCache.get(key)!;
-                },
-            });
-        };
+        /**
+         * JSON dictionary, loaded as a resource
+         */
+        const dictionaryResource = <T extends DictionaryShape = DictionaryShape>(name: string) =>
+            createDictionaryResource<T>({ name, scope, resourceFn, computed });
 
         const utils = {
             signal, computed, effect,
@@ -374,7 +340,7 @@ export const createComponent = (env: ComponentEnv) => {
             // routing
             url: readonlyUrl, navigate, routes, routeParams,
             // intl
-            lang: readonlyLang, setLang, dict,
+            lang: readonlyLang, setLang, dictionary, dictionaryResource,
             // lifecycle
             onMount, onDestroy,
             // async jsx

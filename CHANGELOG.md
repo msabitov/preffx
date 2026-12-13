@@ -5,6 +5,27 @@ All notable changes to [PreffX](https://github.com/msabitov/preffx) are document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-13
+
+### Added
+
+- `dictionary(source)` component utility for using in-code dictionaries, `{ en: {...}, ru: {...} }`; returns the `translate` function directly
+- `dictionaryResource(name)` component utility for using JSON dictionaries loaded as regular resources from `${dictionaryURL}/${lang}/${name}.json`; returns a handle with `translate`, `pending`, `error` and `ready`, reusing SSR preload, hydration, caching and `Suspense` as-is
+- `dictionaryURL` root param
+- language-less mode: with an empty `initialLang` dictionaries are fetched from `${dictionaryURL}/${name}.json`, without a language segment
+
+### Changed
+
+- `setLang` is now asynchronous (`Promise<void>`) — it resolves after every dictionary is loaded and committed
+- `defaultLang` is renamed to `initialLang`
+- language resolution falls back to the base language (`lang.split('-')[0]`), then to `initialLang`; if every candidate fails, the previous data is kept and `error` is set
+- the root no longer reads or writes the `<html lang>` attribute — the language is a root parameter only, so multiple roots on one page stay independent
+- `resource()` with an explicit `key` now shares the request: `refetch`, `invalidate` and the timeout reset it, while `cancel` and unmounting one consumer no longer abort a request still used by others
+
+### Removed
+
+- `dict()` and `DictProxy` — replaced by `dictionary()` and `dictionaryResource()`
+
 ## [0.10.3] - 2026-12-06
 
 ### Fixed
@@ -303,7 +324,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[0.10.3]: https://github.com/msabitov/preffx
+[0.11.0]: https://github.com/msabitov/preffx
+[0.10.3]: https://github.com/msabitov/preffx/commit/bae1bdb45e533543e3001d9b6b4943da7e476e15
 [0.10.2]: https://github.com/msabitov/preffx/commit/9a36e92ea7f3fc60e721752bcc6b4093709ab4bb
 [0.10.1]: https://github.com/msabitov/preffx/commit/373494c6e6a14cdd910c0a7ee40c40b2e91c8828
 [0.10.0]: https://github.com/msabitov/preffx/commit/94d602acc8e86194c7ddd65733ca4a1643adad4a

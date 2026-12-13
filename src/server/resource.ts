@@ -19,13 +19,7 @@ export const resource = ({ scope, componentPrefix, computed }: ResourceContext) 
     const res = {
         state: computed<T | null>(() =>
             entry.pending.value ? (initial ?? null) : (entry.state.value as T | null)),
-        error: computed<E | null>(() => {
-            const e = entry.error?.value;
-            if (!e) return null;
-            const err = new Error(e.message);
-            err.name = e.name;
-            return err as E;
-        }),
+        error: computed<E | null>(() => entry.error.value as E | null),
         pending: computed<boolean>(() => entry.pending.value)
     };
     registerBoundary(scope, key, res.pending as ResourceState['pending']);
